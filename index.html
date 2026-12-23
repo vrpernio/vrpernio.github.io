@@ -6793,10 +6793,35 @@ const KIRKKO=(()=>{
    {const f=face(t,[-.25,yb+.7,0],[1,0,0],[0,1,0],[0,0,1]);f.rect(0,.5,0,.07,GOLD);face(t,[.25,yb+.7,0],[-1,0,0],[0,1,0],[0,0,-1]).rect(0,.5,0,.07,GOLD);}
   }
 
+  /* ---------- julkisivuvalaistus: maassa olevat valonheittimet joka sivulla valaisevat seinät ylöspäin (hämärä ja yö) ----------
+     Valot omassa materiaalissa (vcMat + lumi + valaistus): jokaisesta heittimestä seinälle tuleva valo lasketaan pikselikohtaisesti
+     (pinnan suunta heittimeen, etäisyys, vain heitintä ylempänä olevat pinnat), joten seinille syntyy ylöspäin hiipuvat valokeilat. */
+  const FN=16,U_FL={value:Array.from({length:FN},()=>new THREE.Vector3(0,-1e4,0))},U_FLK={value:0};
+  const floodMat=vcMat.clone();
+  floodMat.onBeforeCompile=sh=>{vcMat.onBeforeCompile(sh);sh.uniforms.uFL=U_FL;sh.uniforms.uFLK=U_FLK;
+    sh.fragmentShader=sh.fragmentShader.replace('uniform float uSnow;','uniform float uSnow;uniform vec3 uFL['+FN+'];uniform float uFLK;')
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(uFLK>.01){vec3 N=normalize(vSnN),fl=vec3(0.);for(int i=0;i<${FN};i++){vec3 d=uFL[i]-vSnP;float r=length(d);vec3 l=d/r;
+        float ndl=max(0.,dot(N,l)),up=smoothstep(.02,.35,(vSnP.y-uFL[i].y)/r),fall=1./(1.+r*r/55.);fl+=vec3(1.,.9,.74)*ndl*up*fall;}
+        totalEmissiveRadiance+=diffuseColor.rgb*fl*1.9*uFLK;}`);};
+  floodMat.customProgramCacheKey=()=>'kirkkovalo';
+  const LAMPS=[];   /* paikallinen [x,z] rungon kehyksessä ('c') tai tapulin ('t') */
+  for(const sx of[-1,1]){for(const x of[-14,-5,5,14])LAMPS.push(['c',x,sx*(W2+7)]);for(const z of[-4.5,4.5])LAMPS.push(['c',sx*(L2+5),z]);}
+  for(const [x,z] of [[0,-7.5],[0,7.5],[-7.5,0],[7.5,0]])LAMPS.push(['t',x,z]);
+  const lampW=LAMPS.map(([k,x,z])=>{const cx=k==='c'?CX:TX,cz=k==='c'?CZ:TZ;return [cx+x*ca+z*sa,cz-x*sa+z*ca];});
+  /* heittimet: pieni tumma kotelo maassa ja hehku yöllä */
+  const fixG=new THREE.Group();scene.add(fixG);const glowS=[];
+  {const tex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=32;const q=cv.getContext('2d'),gr=q.createRadialGradient(16,16,0,16,16,16);
+      gr.addColorStop(0,'rgba(255,240,210,1)');gr.addColorStop(.35,'rgba(255,230,190,.45)');gr.addColorStop(1,'rgba(255,220,180,0)');q.fillStyle=gr;q.fillRect(0,0,32,32);return new THREE.CanvasTexture(cv);})();
+   const boxG=new THREE.BoxGeometry(.45,.3,.35),boxM=new THREE.MeshLambertMaterial({color:0x2a2c2e});
+   for(const [x,z] of lampW){const b=new THREE.Mesh(boxG,boxM);b.position.set(x,0,z);b.userData.p=[x,z];fixG.add(b);
+     const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));s.scale.setScalar(1.6);s.position.set(x,0,z);s.userData.p=[x,z];fixG.add(s);glowS.push(s);}}
+  function placeLamps(){fixG.children.forEach(o=>{const [x,z]=o.userData.p;o.position.y=H(x,z)+(o.isSprite?.35:.15);});lampW.forEach(([x,z],i)=>U_FL.value[i].set(x,H(x,z)+.3,z));}
+
   /* ---------- kokoaminen ---------- */
-  const mk=(gb,mat)=>{const m=gb.build(mat);m.castShadow=true;m.receiveShadow=true;return m;};
+  const mk=(gb,mat)=>{const m=gb.build(mat===vcMat?floodMat:mat);m.castShadow=true;m.receiveShadow=true;return m;};
   const church=new THREE.Group(),tower=new THREE.Group();
-  {const v=gv.build(vcMat);v.castShadow=false;v.receiveShadow=true;church.add(v);}church.add(mk(g,vcMat),mk(gw,winMat));tower.add(mk(t,vcMat),mk(tw,winMat));
+  {const v=gv.build(floodMat);v.castShadow=false;v.receiveShadow=true;church.add(v);}church.add(mk(g,vcMat),mk(gw,winMat));tower.add(mk(t,vcMat),mk(tw,winMat));
   church.rotation.y=TH;tower.rotation.y=TH;tower.scale.y=.86;   /* tapulin korkeus laserin mukaan */
   church.position.set(CX,Hcoarse(CX,CZ)-.3,CZ);tower.position.set(TX,Hcoarse(TX,TZ)-.3,TZ);
   scene.add(church,tower);
@@ -6817,10 +6842,11 @@ const KIRKKO=(()=>{
   /* maanpinnan korkeus tarkasta korkeusmallista, kun se on ladattu (alin kulma, ettei malli leiju) */
   let fixed=false;
   function tick(){
-    const v=!ERA.ancient;church.visible=tower.visible=v;
+    const v=!ERA.ancient;church.visible=tower.visible=fixG.visible=v;
+    const n=U_NIGHT.value;U_FLK.value=v?n:0;for(const s of glowS)s.material.opacity=.9*n;
     if(!fixed){const t0=l0At(CX,CZ),t1=l0At(TX,TZ);
       if(t0&&t0.dem&&t1&&t1.dem){let m=1e9;for(const [x,z] of [[-L2,-W2],[L2,-W2],[L2,W2],[-L2,W2],[0,0]])m=Math.min(m,H(CX+x*ca+z*sa,CZ-x*sa+z*ca));
-        church.position.y=m-.3;let mt=1e9;for(const [x,z] of [[-3.7,-3.7],[3.7,-3.7],[3.7,3.7],[-3.7,3.7]])mt=Math.min(mt,H(TX+x*ca+z*sa,TZ-x*sa+z*ca));tower.position.y=mt-.3;fixed=true;}}}
+        church.position.y=m-.3;placeLamps();let mt=1e9;for(const [x,z] of [[-3.7,-3.7],[3.7,-3.7],[3.7,3.7],[-3.7,3.7]])mt=Math.min(mt,H(TX+x*ca+z*sa,TZ-x*sa+z*ca));tower.position.y=mt-.3;fixed=true;}}}
   return{church,tower,tick,NAME:'Pyhän Laurin kirkko'};
 })();
 
