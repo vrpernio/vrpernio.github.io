@@ -5888,7 +5888,9 @@ const RW=10; // oletusleveys, jos pistekohtaista leveyttä (wp) ei ole
 const wsegs=[];const wgrid=new Map();const BRIDGES=[];
 // sillan kannen korkeus, jos piste on sillalla (muuten null)
 const brgrid=new Map();
-function onBridge(x,z){if(ERA.ancient)return null;for(const b of gridAt(brgrid,x,z)){if(b.y===null)continue;const dx=x-b.ix,dz=z-b.iz;const u=dx*b.ux+dz*b.uz,v=-dx*b.uz+dz*b.ux;if(Math.abs(u)<=b.half&&Math.abs(v)<=b.hw)return b.y0===undefined?b.y:b.y0+(b.y1-b.y0)*(u+b.half)/(2*b.half);}return null;}
+/* kannen korkeus sillan suunnassa (u -half…half): suora päästä päähän + kaari joen kohdalla (b.arch, ks. buildBridgeTile) */
+function bridgeY(b,u){const lin=b.y0===undefined?b.y:b.y0+(b.y1-b.y0)*(u+b.half)/(2*b.half);return b.arch?lin+b.arch*(1+Math.cos(Math.PI*clamp(u/b.half,-1,1)))/2:lin;}
+function onBridge(x,z){if(ERA.ancient)return null;for(const b of gridAt(brgrid,x,z)){if(b.y===null)continue;const dx=x-b.ix,dz=z-b.iz;const u=dx*b.ux+dz*b.uz,v=-dx*b.uz+dz*b.ux;if(Math.abs(u)<=b.half&&Math.abs(v)<=b.hw)return bridgeY(b,u);}return null;}
 /* onko piste tämän tieosuuden oman sillan kannen alla (korkeudesta riippumatta) */
 function underDeck(sg,x,z){for(const b of gridAt(brgrid,x,z)){if(b.s!==sg)continue;const dx=x-b.ix,dz=z-b.iz;if(Math.abs(dx*b.ux+dz*b.uz)<=b.half+.3)return true;}return false;}
 /* Lupajantien silta Perniönjoen yli (oma malli): betonilaattasilta, ajorata keskellä, graniittireunakivet,
@@ -6014,18 +6016,26 @@ function buildBridgeTile(tx,tz){
       ya=Math.max(H(p0[0],p0[1])+yo,Gmesh(p0[0],p0[1])+.1);yb=Math.max(H(p1[0],p1[1])+yo,Gmesh(p1[0],p1[1])+.1);
       const ym=H(ix,iz)+yo;if(ym>(ya+yb)/2){ya+=ym-(ya+yb)/2;yb+=ym-(ya+yb)/2;}
       y=Math.max(ya,yb);b.y0=ya-.02;b.y1=yb-.02;b.y=y-.02;}
+    /* joen ylitys: kannen alle vähintään 2 m (kävelysillat 1,8 m) vapaata tilaa veneelle; maastomallin matalilla rannoilla
+       suora kansi jäisi vedenpinnan tasolle. Kansi kaartuu keskeltä ylös (kosinikaari), päät pysyvät tien tasolla. */
+    b.arch=0;if(!b.lup){let wl=null;for(const w of gridAt(wgrid,ix,iz))if(segDist(ix,iz,w)<w.hw+2&&(wl===null||w.wl>wl))wl=w.wl+.12;
+      if(wl!==null){const CL=FOOT.has(s.t)?1.8:2.0,mid=(ya+yb)/2-.02;b.arch=Math.max(0,wl+CL+.45-mid);}}
     if(b.lup){LUPAJA.build(gb,b,ya-.02,yb-.02,gbA);continue;}
-    gb.quad([p0[0]+nx*hw,ya,p0[1]+nz*hw],[p1[0]+nx*hw,yb,p1[1]+nz*hw],[p1[0]-nx*hw,yb,p1[1]-nz*hw],[p0[0]-nx*hw,ya,p0[1]-nz*hw],[0,1,0],deck);
-    /* kannen alapinta ja paksuus */
-    gb.quad([p0[0]-nx*hw,ya-.45,p0[1]-nz*hw],[p1[0]-nx*hw,yb-.45,p1[1]-nz*hw],[p1[0]+nx*hw,yb-.45,p1[1]+nz*hw],[p0[0]+nx*hw,ya-.45,p0[1]+nz*hw],[0,-1,0],deck);
+    const NS=Math.max(1,b.arch>0?Math.ceil(half/1.5):1),yU=u=>bridgeY(b,u)+.02;   /* kaarisilta osina */
+    const PU=u=>[ix+ux*u,iz+uz*u];
+    for(let k=0;k<NS;k++){const u0=-half+2*half*k/NS,u1=-half+2*half*(k+1)/NS,q0=PU(u0),q1=PU(u1),y0=yU(u0),y1=yU(u1);
+      gb.quad([q0[0]+nx*hw,y0,q0[1]+nz*hw],[q1[0]+nx*hw,y1,q1[1]+nz*hw],[q1[0]-nx*hw,y1,q1[1]-nz*hw],[q0[0]-nx*hw,y0,q0[1]-nz*hw],[0,1,0],deck);
+      /* kannen alapinta ja paksuus */
+      gb.quad([q0[0]-nx*hw,y0-.45,q0[1]-nz*hw],[q1[0]-nx*hw,y1-.45,q1[1]-nz*hw],[q1[0]+nx*hw,y1-.45,q1[1]+nz*hw],[q0[0]+nx*hw,y0-.45,q0[1]+nz*hw],[0,-1,0],deck);}
     const foot=FOOT.has(s.t);
     for(const sd of[-1,1]){const ox=nx*hw*sd,oz=nz*hw*sd;const n=[nx*sd,0,nz*sd];
       // kaide: käsijohde + tolpat (kävelysillalla kevyempi)
       const h0=foot?.95:.85,h1=foot?1.05:1.0;
-      gb.quad([p0[0]+ox,ya+h0,p0[1]+oz],[p1[0]+ox,yb+h0,p1[1]+oz],[p1[0]+ox,yb+h1,p1[1]+oz],[p0[0]+ox,ya+h1,p0[1]+oz],n,rail);
-      gb.quad([p0[0]+ox,ya+h0,p0[1]+oz],[p1[0]+ox,yb+h0,p1[1]+oz],[p1[0]+ox,yb+h1,p1[1]+oz],[p0[0]+ox,ya+h1,p0[1]+oz],[-n[0],0,-n[2]],rail);
-      gb.quad([p0[0]+ox,ya-.45,p0[1]+oz],[p1[0]+ox,yb-.45,p1[1]+oz],[p1[0]+ox,yb+.25,p1[1]+oz],[p0[0]+ox,ya+.25,p0[1]+oz],n,deck);
-      const len=half*2;for(let d=0;d<=len;d+=2){const cx=p0[0]+ux*d+ox,cz=p0[1]+uz*d+oz;const e=.06,yy=ya+(yb-ya)*d/len;
+      for(let k=0;k<NS;k++){const u0=-half+2*half*k/NS,u1=-half+2*half*(k+1)/NS,q0=PU(u0),q1=PU(u1),y0=yU(u0),y1=yU(u1);
+        gb.quad([q0[0]+ox,y0+h0,q0[1]+oz],[q1[0]+ox,y1+h0,q1[1]+oz],[q1[0]+ox,y1+h1,q1[1]+oz],[q0[0]+ox,y0+h1,q0[1]+oz],n,rail);
+        gb.quad([q0[0]+ox,y0+h0,q0[1]+oz],[q1[0]+ox,y1+h0,q1[1]+oz],[q1[0]+ox,y1+h1,q1[1]+oz],[q0[0]+ox,y0+h1,q0[1]+oz],[-n[0],0,-n[2]],rail);
+        gb.quad([q0[0]+ox,y0-.45,q0[1]+oz],[q1[0]+ox,y1-.45,q1[1]+oz],[q1[0]+ox,y1+.25,q1[1]+oz],[q0[0]+ox,y0+.25,q0[1]+oz],n,deck);}
+      const len=half*2;for(let d=0;d<=len;d+=2){const cx=p0[0]+ux*d+ox,cz=p0[1]+uz*d+oz;const e=.06,yy=yU(d-half);
         for(const [a1,a2,nn] of [[[cx-ux*e-nx*e,cz-uz*e-nz*e],[cx+ux*e-nx*e,cz+uz*e-nz*e],[-nx,-nz]],[[cx+ux*e+nx*e,cz+uz*e+nz*e],[cx-ux*e+nx*e,cz-uz*e+nz*e],[nx,nz]],[[cx-ux*e+nx*e,cz-uz*e+nz*e],[cx-ux*e-nx*e,cz-uz*e-nz*e],[-ux,-uz]],[[cx+ux*e-nx*e,cz+uz*e-nz*e],[cx+ux*e+nx*e,cz+uz*e+nz*e],[ux,uz]]])
           gb.quad([a1[0],yy,a1[1]],[a2[0],yy,a2[1]],[a2[0],yy+h1,a2[1]],[a1[0],yy+h1,a1[1]],[nn[0],0,nn[1]],rail);}
     }
@@ -8333,7 +8343,10 @@ const VENE=(()=>{
       for(const [j,sd] of [[0,-1],[1,1]]){const q=(i*2+j);wp[q*3]=p.x+p.nx*hw*sd;wp[q*3+1]=p.y+.09;wp[q*3+2]=p.z+p.nz*hw*sd;wa[q]=al*(i===0?0:1);wu[q]=sd;}}
     wg.attributes.position.needsUpdate=true;wg.attributes.aA.needsUpdate=true;wg.attributes.aU.needsUpdate=true;}
   /* ajo: kaasu, ohjaus ja liukuminen; sivuluisto vaimenee (perä luistaa kaarteessa). P.vx/P.vz = nopeus maailmassa */
-  let bump=0,last=0;
+  /* vesi veneelle: kuten waterAt, mutta myös matala ranta-alue (maa vedenpinnan alla, näkyy vetenä) on vettä;
+     waterAt vaatii merellä 30 cm syvyyden, jolloin muinaisen meren laajoilla matalikoilla vene pysähtyi keskellä vettä */
+  const wAt=(x,z)=>{const w=waterAt(x,z);if(w!==null)return w;const sl=seaAt(x,z);return H(x,z)<sl?sl:null;};
+  let bump=0,last=0,stuckT=0,frameN=0;const anc=[0,0];const dbg={hits:[]};   /* testit: viimeisimmät törmäykset ja syy */
   function update(dt){
     const st=(keys.left?1:0)-(keys.right?1:0);P.steer+=(st-P.steer)*Math.min(1,dt*4);
     const fx=Math.sin(P.h),fz=Math.cos(P.h);if(!isFinite(P.vx))P.vx=fx*(P.speed||0);if(!isFinite(P.vz))P.vz=fz*(P.speed||0);
@@ -8345,12 +8358,18 @@ const VENE=(()=>{
     const sp=Math.abs(vf);P.h+=P.steer*(.32+1.0*Math.min(1,sp/5)-.25*Math.min(1,sp/11))*dt*(vf<-.1?-1:1);
     const f2x=Math.sin(P.h),f2z=Math.cos(P.h);P.vx=f2x*vf+f2z*vl;P.vz=f2z*vf-f2x*vl;P.speed=vf;
     let nx=P.x+P.vx*dt,nz=P.z+P.vz*dt;bump-=dt;
-    const hit=()=>{if(sp>1.5&&bump<=0){bump=1;thump(Math.min(6,sp));feed(sp>6?'Vene ajoi rantaan!':'Vene karahti rantaan.');shake=Math.min(.5,sp*.04);}P.vx*=-.2;P.vz*=-.2;};
-    if(typeof RPHYS!=='undefined'&&RPHYS.ready()){const wl0=waterAt(P.x,P.z);if(wl0!==null){const m=RPHYS.boat(wl0,nx-P.x,nz-P.z,'vene');nx=P.x+m.x;nz=P.z+m.z;if(m.hit)hit();}}
-    const sg=Math.sign(vf||1),bow=waterAt(nx+f2x*2.3*sg,nz+f2z*2.3*sg),w=waterAt(nx,nz);
-    if(w===null||bow===null){nx=P.x;nz=P.z;hit();}
+    const hit=why=>{dbg.hits.push([+P.x.toFixed(1),+P.z.toFixed(1),why,+sp.toFixed(1),frameN]);if(dbg.hits.length>20)dbg.hits.shift();if(sp>1.5&&bump<=0){bump=1;thump(Math.min(6,sp));feed(sp>6?'Vene ajoi rantaan!':'Vene karahti rantaan.');shake=Math.min(.5,sp*.04);}P.vx*=-.2;P.vz*=-.2;};
+    if(typeof RPHYS!=='undefined'&&RPHYS.ready()){const wl0=wAt(P.x,P.z);if(wl0!==null){const m=RPHYS.boat(wl0,nx-P.x,nz-P.z,'vene');nx=P.x+m.x;nz=P.z+m.z;if(m.hit)hit('rapier');}}
+    const sg=Math.sign(vf||1),bow=wAt(nx+f2x*2.3*sg,nz+f2z*2.3*sg),w=wAt(nx,nz);
+    if(w===null||bow===null){const bx=nx+f2x*2.3*sg,bz=nz+f2z*2.3*sg;dbg.bow=[+bx.toFixed(1),+bz.toFixed(1),+H(bx,bz).toFixed(2),+seaAt(bx,bz).toFixed(2),surfAt(bx,bz)];nx=P.x;nz=P.z;hit(w===null?'vesi':'keula');}
+    /* jumissa rannassa (kapea joki, leveä vene): yli sekunnin törmäilyn jälkeen vene liukuu kohti syvintä vettä lähistöllä */
+    /* jumissa = kaasu tai peruutus päällä, mutta vene ei ole liikkunut 0,6 m:ä 1,2 sekunnissa */
+    if((thr||rev)&&Math.hypot(P.x-anc[0],P.z-anc[1])<.6)stuckT+=dt;else{stuckT=0;anc[0]=P.x;anc[1]=P.z;}
+    if(stuckT>1.1){let best=null,bd=-1e9;for(let k=0;k<16;k++){const a=k*Math.PI/8;for(const r of[3,5,8]){const x=P.x+Math.sin(a)*r,z=P.z+Math.cos(a)*r,w=wAt(x,z);if(w===null)continue;const d=w-H(x,z)-r*.02;if(d>bd){bd=d;best=[x,z];}}}
+      dbg.unstick=(dbg.unstick||0)+1;dbg.best=best;if(best){const dx=best[0]-P.x,dz=best[1]-P.z,l=Math.hypot(dx,dz)||1;nx=P.x+dx/l*1.2;nz=P.z+dz/l*1.2;P.vx=P.vz=0;stuckT=0;anc[0]=nx;anc[1]=nz;}}
+    frameN++;
     P.x=clamp(nx,WX0+20,WX1-20);P.z=clamp(nz,WZ0+20,WZ1-20);
-    const wl=waterAt(P.x,P.z);const tgtY=wl===null?(P.y||H(P.x,P.z)):wl;P.y=P.y===undefined||!isFinite(P.y)?tgtY:P.y+(tgtY-P.y)*Math.min(1,dt*4);
+    const wl=wAt(P.x,P.z);const tgtY=wl===null?(P.y||H(P.x,P.z)):wl;P.y=P.y===undefined||!isFinite(P.y)?tgtY:P.y+(tgtY-P.y)*Math.min(1,dt*4);
     /* asento: keula nousee kynnysnopeudella (4-7 m/s) ja laskee liu'ussa, kaarteessa kallistus sisään, aallokossa pientä tärinää */
     const t=performance.now()*.001,hump=sm01(1.2,4.5,sp)*(1-.65*sm01(6,10,sp));
     P.pitch=(P.pitch||0)+((-.13*hump-.03*acc/3.4*(thr?1:0))*(vf>0?1:0)-(P.pitch||0))*Math.min(1,dt*2.5);
@@ -8370,7 +8389,7 @@ const VENE=(()=>{
   /* näkyvyys: nykyaikana moottorivene, menneisyydessä kanootti */
   function show(){const on=mopoType==='kanootti',motor=on;   /* moottorivene kaikilla aikakausilla (pyydetty 22.12.2026); kanoottikoodi jää varalle */g.visible=motor;canoeG.visible=on&&!motor;if(!motor){wmesh.visible=false;wake.length=0;}return motor;}
   const orig=setMopo;setMopo=function(tp){orig(tp);show();};
-  return {update,show,g,wmesh,wake,get motor(){return mopoType==="kanootti";}};
+  return {update,show,g,wmesh,wake,dbg,get motor(){return mopoType==="kanootti";}};
 })();
 window.__VENE=VENE;   /* testit */
 
@@ -9103,12 +9122,13 @@ const RPHYS=(()=>{
       /* sillat: kansi laattana (kalteva, jos päät eri korkeudella) */
       cells(brgrid,b=>{if(b.ix<x0-40||b.ix>x1+40||b.iz<z0-40||b.iz>z1+40)return;
         if(b.y===null||b.y===undefined){j.pend.push(b);return;}   /* kansi lasketaan vasta ruudun tarkan maaston myötä: tarkistetaan myöhemmin */
-        const ya=b.y0===undefined?b.y:b.y0,yb=b.y0===undefined?b.y:b.y1,ang=Math.atan2(b.ux,b.uz),pit=Math.atan2(yb-ya,2*b.half);
-        E.set(-pit,ang,0,'YXZ');Q.setFromEuler(E);const rq={x:Q.x,y:Q.y,z:Q.z,w:Q.w},ym=(ya+yb)/2;
-        add(R.ColliderDesc.cuboid(b.hw,.25,b.half+.4).setTranslation(b.ix,ym-.25,b.iz).setRotation(rq).setFriction(1));
-        /* kaiteet: matala seinä kummallakin reunalla, ettei kanteen pääse ajamaan jokeen */
-        const rw=b.rw||(b.s&&b.s.w?b.s.w/2+.3:b.hw-.2),nx=-b.uz,nz=b.ux;
-        for(const sd of[-1,1])add(R.ColliderDesc.cuboid(.08,.55,b.half+.2).setTranslation(b.ix+nx*rw*sd,ym+.5,b.iz+nz*rw*sd).setRotation(rq).setFriction(.3));});}
+        /* kaarisilta (b.arch, water.js) osina; suora silta yhtenä laattana */
+        const ang=Math.atan2(b.ux,b.uz),NS=b.arch>0?Math.max(2,Math.ceil(b.half/1.5)):1,rw=b.rw||(b.s&&b.s.w?b.s.w/2+.3:b.hw-.2),nx=-b.uz,nz=b.ux;
+        for(let k=0;k<NS;k++){const u0=-b.half+2*b.half*k/NS,u1=-b.half+2*b.half*(k+1)/NS,ya=bridgeY(b,u0),yb=bridgeY(b,u1),uc=(u0+u1)/2,hl=(u1-u0)/2,pit=Math.atan2(yb-ya,u1-u0);
+          E.set(-pit,ang,0,'YXZ');Q.setFromEuler(E);const rq={x:Q.x,y:Q.y,z:Q.z,w:Q.w},ym=(ya+yb)/2,cx=b.ix+b.ux*uc,cz=b.iz+b.uz*uc,ext=NS===1?.4:(k===0||k===NS-1?.25:.05);
+          add(R.ColliderDesc.cuboid(b.hw,.25,hl+ext).setTranslation(cx,ym-.25,cz).setRotation(rq).setFriction(1));
+          /* kaiteet: matala seinä kummallakin reunalla, ettei kanteen pääse ajamaan jokeen */
+          for(const sd of[-1,1])add(R.ColliderDesc.cuboid(.08,.55,hl+(NS===1?.2:.05)).setTranslation(cx+nx*rw*sd,ym+.5,cz+nz*rw*sd).setRotation(rq).setFriction(.3));}});}
     ALIKULKU.colliders(R,add,x0,x1,z0,z1,gRoad);RATASILTA.colliders(R,add,x0,x1,z0,z1);   /* alikulun pohja, muurit ja tien kansi */
     /* puut: runko sylinterinä, latvus pallona (lentäjät osuvat latvukseen) */
     cells(tgrid,t=>{if(t.anc&&!j.anc)return;if(!t.anc&&j.anc&&!t.xmas)return;if(t.xmas&&!j.snow)return;if(t.x<x0||t.x>x1||t.z<z0||t.z>z1)return;
