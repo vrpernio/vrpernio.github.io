@@ -7903,14 +7903,14 @@ XMAS.swap.push([mJacketP,0xb5121b],[mJeansP,0xb5121b],[mBoot,0x141414]);xmasHide
 'use strict';
 /* ---------- muut kulkuneuvot (omat mallit) ---------- */
 const VEH={
-  mopo:   {lean:1,kind:'power',mass:145, cd:.36,cam:[5.4,2.5],front:.7, r:.45,wall:6.5,tree:6,  crash:'Kaaduit',blob:[.7,1.4]},
-  auto:   {lean:0,kind:'power',vmax:120/3.6,mass:1100,cd:.42,yaw:1.6,rmin:5.2,spin:0,cam:[7.6,3.1],front:2.1,r:1.0,wall:14,tree:13,crash:'Kolari',blob:[1.9,4.2]},
-  kavely: {lean:0,kind:'walk',vmax:1.6,run:5.2,acc:5,brake:8,yaw:3.2,mass:80,cam:[3.4,1.9],front:.35,r:.3,wall:99,tree:99,crash:'',blob:[.5,.5]},
+  mopo:   {lean:1,kind:'power',mass:145, cd:.36,cam:[5.9,2.4],front:.7, r:.45,wall:6.5,tree:6,  crash:'Kaaduit',blob:[.55,1.75]},
+  auto:   {lean:0,kind:'power',vmax:120/3.6,mass:1100,cd:.42,yaw:1.6,rmin:5.2,spin:0,cam:[8.6,3.0],front:2.1,r:1.0,wall:14,tree:13,crash:'Kolari',blob:[1.95,4.45]},
+  kavely: {lean:0,kind:'walk',vmax:1.6,run:5.2,acc:5,brake:8,yaw:3.2,mass:80,cam:[3.4,1.9],front:.35,r:.3,wall:99,tree:99,crash:'',blob:[.55,.5]},
   naakka: {lean:0,kind:'bird',mass:.25,cam:[1.9,.75],front:.15,r:.1,wall:99,tree:99,crash:'',blob:[.22,.3]},
-  varjo:  {lean:0,kind:'air',mass:110,cam:[8.5,3.2],front:.9,r:.6,wall:99,tree:99,crash:'',blob:[1.1,1.1]},
+  varjo:  {lean:0,kind:'air',mass:110,cam:[8.5,3.2],front:.9,r:.6,wall:99,tree:99,crash:'',blob:[.7,.7]},
   drooni: {lean:0,kind:'drone',mass:1.2,cam:[0,0],front:.2,r:.2,wall:99,tree:99,crash:'',blob:[.01,.01]},
-  pyora:  {lean:1,kind:'power',vmax:32/3.6,mass:92,cd:.33,cam:[4.6,2.2],front:.6,r:.4,wall:5.5,tree:5,crash:'Kaaduit pyörällä',blob:[.45,1.3]},
-  kanootti:{lean:0,kind:'boat',mass:100,cam:[6.4,2.4],front:2.2,r:.5,wall:99,tree:99,crash:'',blob:[.6,2.4]}
+  pyora:  {lean:1,kind:'power',vmax:32/3.6,mass:92,cd:.33,cam:[5.0,2.1],front:.6,r:.4,wall:5.5,tree:5,crash:'Kaaduit pyörällä',blob:[.45,1.7]},
+  kanootti:{lean:0,kind:'boat',mass:100,cam:[6.4,2.4],front:2.2,r:.5,wall:99,tree:99,crash:'',blob:[.001,.001]}
 };
 // auto: moderni sähköauto (oma muotoilu): matala nokka ilman säleikköä, kalteva tuulilasi ja liukuva kattolinja,
 // musta lasikatto, LED-valonauhat edessä ja takana, upotetut ovenkahvat, aerovanteet. Mitat ja pyörien paikat ennallaan (fysiikka).
@@ -8248,8 +8248,13 @@ function setMopo(tp){showHowto(tp);if(window.__rphys)window.__rphys.off();mopoTy
 document.querySelectorAll('.mopo-pick button[data-m]').forEach(b=>b.addEventListener('click',()=>{setMopo(b.dataset.m);if(typeof setStart==='function'&&!startPick.random)setStart(startPick.x,startPick.z,false);}));
 const MAXKMH=60;   /* mopon huippunopeus (viritysvalinta poistettu) */
 let blobReady=false;
-const blob=new THREE.Mesh(new THREE.CircleGeometry(.75,16),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.28,depthWrite:false}));
-blob.rotation.x=-Math.PI/2;blob.position.y=.2;blob.scale.set(VEH[mopoType].blob[0],VEH[mopoType].blob[1],1);moped.add(blob);blobReady=true;
+/* kosketusvarjo kulkuneuvon alla: pehmeäreunainen pyöristetty suorakaide pohjan kokoisena (VEH.blob = leveys, pituus m);
+   varsinainen varjo tulee auringosta, tämä vain tummentaa kohdan, jossa kulkuneuvo koskettaa maata */
+const blobTex=(()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=128;const g=cv.getContext('2d');
+  g.filter='blur(7px)';g.fillStyle='#000';g.beginPath();g.roundRect(12,12,40,104,14);g.fill();const t=new THREE.CanvasTexture(cv);return t;})();
+const blob=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.25),new THREE.MeshBasicMaterial({map:blobTex,color:0xffffff,transparent:true,opacity:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+blob.material.blending=THREE.CustomBlending;blob.material.blendSrc=THREE.ZeroFactor;blob.material.blendDst=THREE.OneMinusSrcAlphaFactor;   /* tummentaa (alfa kuvasta) */
+blob.rotation.x=-Math.PI/2;blob.position.y=.17;blob.scale.set(VEH[mopoType].blob[0],VEH[mopoType].blob[1],1);moped.add(blob);blobReady=true;
 setMopo(mopoType);
 
 const church=B.find(b=>b.church)||{cx:230,cz:150};
@@ -9694,7 +9699,9 @@ function updateCamera(dt){
     const fov=clamp(62*LOOK.z,18,100);if(Math.abs(camera.fov-fov)>.01){camera.fov=fov;camera.updateProjectionMatrix();}
     const ch=P.h+LOOK.y,pt=LOOK.p-.12;camera.position.set(P.x,P.y,P.z);
     look.set(P.x+Math.sin(ch)*Math.cos(pt)*10,P.y+Math.sin(pt)*10,P.z+Math.cos(ch)*Math.cos(pt)*10);camera.lookAt(look);return;}
-  if(camera.fov!==62){camera.fov=62;camera.updateProjectionMatrix();}
+  /* maassa (auto, mopo, pyörä, kävely, vene) kapeampi kuvakulma ja katse kauemmas eteen: tie näkyy pidemmälle ja kulkuneuvo jää kuvan alaosaan */
+  const ground=!['naakka','varjo','drooni'].includes(mopoType),FOV=ground?56:62;
+  if(camera.fov!==FOV){camera.fov=FOV;camera.updateProjectionMatrix();}
   LOOK.y+=(LOOK.yaw-LOOK.y)*Math.min(1,dt*8);LOOK.p+=(LOOK.pitch-LOOK.p)*Math.min(1,dt*8);LOOK.z+=(LOOK.zoom-LOOK.z)*Math.min(1,dt*6);
   const ch=P.h+LOOK.y,fx=Math.sin(ch),fz=Math.cos(ch),dn=Math.max(0,-LOOK.p),upL=Math.max(0,LOOK.p);
   const VC=VEH[mopoType].cam;const back0=(camMode?15:VC[0])*LOOK.z,up0=(camMode?10:VC[1])*LOOK.z;
@@ -9703,7 +9710,7 @@ function updateCamera(dt){
   const hp=(P.y!==undefined?P.y:H(P.x,P.z));want.set(P.x-fx*back,hp+up,P.z-fz*back);want.y=Math.max(want.y,Gmesh(want.x,want.z)+(mopoType==='naakka'?.45:1.4));
   if(camera.position.distanceTo(want)>40*Math.max(1,LOOK.z))camera.position.copy(want);
   else camera.position.lerp(want,1-Math.exp(-dt*(LOOK.drag?14:(mopoType==='naakka'?9:4.5))));
-  look.set(P.x+fx*3,hp+(mopoType==='naakka'?.3:mopoType==='varjo'?2.4:1.1),P.z+fz*3);
+  {const LA=ground?(mopoType==='auto'?10:mopoType==='kavely'?5:7):3;look.set(P.x+fx*LA,hp+(mopoType==='naakka'?.3:mopoType==='varjo'?2.4:ground?1.5:1.1),P.z+fz*LA);}
   if(upL>0){const L=40;look.set(P.x+fx*L,look.y+Math.tan(upL)*L,P.z+fz*L);}
   if(shake>0){shake-=dt;look.x+=(Math.random()-.5)*shake;look.y+=(Math.random()-.5)*shake;}
   camera.lookAt(look);
@@ -9765,6 +9772,60 @@ function drawMini(){
 }
 
 
+/* Virtuaalinen Perniö · Kulmien ja juurten varjostus (SSAO, "ambient occlusion") kameran lähellä.
+   Kuva piirretään ensin tekstuuriin syvyyksineen; puolikkaalla tarkkuudella lasketaan kustakin pikselistä, kuinka paljon
+   ympäröivää pintaa sen yläpuolella on (seinän juuri, nurkat, räystään alus, puun alla) ja lopuksi kuva tummennetaan
+   syvyyden mukaan pehmennetyllä varjostuksella. Vaikutus hiipuu 90-180 m:n etäisyydellä (kaukana yksityiskohdat ovat pikselin kokoisia).
+   Laatuasetus: pois matalalla (quality.js), korkealla lennossa pois (alle näkyvää hyötyä). */
+'use strict';
+const SSAO=(()=>{
+  let on=true,w=0,h=0,rt=null,aoRT=null;
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));quad.frustumCulled=false;
+  const oscene=new THREE.Scene();oscene.add(quad);const ocam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const U={tD:{value:null},tC:{value:null},tA:{value:null},uPI:{value:new THREE.Matrix4()},uRes:{value:new THREE.Vector2()},uK:{value:1},uDbg:{value:0},uS:{value:2.2}};
+  const VS='varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}';
+  const VPOS=`uniform sampler2D tD;uniform mat4 uPI;
+    vec3 vpos(vec2 uv){float d=texture2D(tD,uv).x;vec4 p=uPI*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}`;
+  /* varjostus: 12 näytettä kiekossa (kierretty pikselikohtaisesti), säde 1,1 m maailmassa */
+  const aoMat=new THREE.ShaderMaterial({uniforms:U,depthTest:false,depthWrite:false,vertexShader:VS,fragmentShader:`${VPOS}
+    uniform vec2 uRes;uniform float uS;varying vec2 vU;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+    void main(){float d=texture2D(tD,vU).x;if(d>=.99999){gl_FragColor=vec4(1.);return;}
+      vec3 P=vpos(vU);float z=-P.z;if(z>190.){gl_FragColor=vec4(1.);return;}
+      vec2 px=1./uRes;vec3 dx=vpos(vU+vec2(px.x,0.))-P,dy=vpos(vU+vec2(0.,px.y))-P;vec3 N=normalize(cross(dx,dy));
+      float R=1.3,rs=clamp(R/(z*1.2),.002,.09);   /* säde näytön koordinaateissa */
+      float a0=hash(gl_FragCoord.xy)*6.2832,ao=0.;
+      for(int i=0;i<12;i++){float t=(float(i)+.5)/12.,ang=a0+float(i)*2.3999;vec2 o=vec2(cos(ang),sin(ang))*rs*sqrt(t);
+        vec3 S=vpos(vU+o*vec2(uRes.y/uRes.x,1.))-P;float vv=dot(S,S),vn=dot(S,N);
+        ao+=max(0.,vn-.02*z*.05-.03)/(vv+.04)*(1.-smoothstep(R*R*1.2,R*R*3.,vv));}   /* kaukaiset näytteet eivät varjosta (reunat) */
+      ao=clamp(1.-ao*uS*.1,0.,1.);
+      gl_FragColor=vec4(vec3(ao),1.);}`});
+  /* yhdistys: syvyyden mukaan pehmennetty (3x3) varjostus kertoo värin, vaikutus hiipuu etäisyyden ja sumun mukana */
+  const cmpMat=new THREE.ShaderMaterial({uniforms:U,depthTest:false,depthWrite:false,vertexShader:VS,fragmentShader:`${VPOS}
+    uniform sampler2D tC,tA;uniform vec2 uRes;uniform float uK,uDbg;varying vec2 vU;
+    void main(){vec4 c=texture2D(tC,vU);float d=texture2D(tD,vU).x;if(d>=.99999||uK<.01){gl_FragColor=c;return;}
+      float z=-vpos(vU).z,s=0.,ws=0.;vec2 px=2./uRes;
+      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 q=vU+vec2(float(i),float(j))*px;float zq=-vpos(q).z,wq=1./(1.+abs(zq-z)*4./max(z*.05,.3));s+=texture2D(tA,q).x*wq;ws+=wq;}
+      float ao=s/ws,k=uK*(1.-smoothstep(90.,180.,z));
+      gl_FragColor=uDbg>1.5?vec4(vec3(z/100.),1.):uDbg>.5?vec4(vec3(mix(1.,ao,k)),1.):vec4(c.rgb*mix(1.,ao,k),c.a);}`});
+  function ensure(){const W=renderer.domElement.width,Hh=renderer.domElement.height;if(W===w&&Hh===h&&rt)return;w=W;h=Hh;
+    if(rt){rt.dispose();rt.depthTexture.dispose();aoRT.dispose();}
+    rt=new THREE.WebGLRenderTarget(w,h,{samples:4,type:THREE.UnsignedByteType});rt.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType);
+    aoRT=new THREE.WebGLRenderTarget(Math.max(1,w>>1),Math.max(1,h>>1),{type:THREE.UnsignedByteType,depthBuffer:false});
+    U.tC.value=rt.texture;U.tD.value=rt.depthTexture;U.tA.value=aoRT.texture;}
+  function render(){
+    const c=camera.position,alt=c.y-H(c.x,c.z);
+    if(!on||alt>260){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
+    ensure();U.uK.value=1-sm(150,260,alt);
+    renderer.setRenderTarget(rt);renderer.render(scene,camera);
+    U.uPI.value.copy(camera.projectionMatrixInverse);
+    U.uRes.value.set(w>>1,h>>1);quad.material=aoMat;renderer.setRenderTarget(aoRT);renderer.render(oscene,ocam);
+    U.uRes.value.set(w,h);quad.material=cmpMat;renderer.setRenderTarget(null);renderer.render(oscene,ocam);}
+  const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+  return {render,U,get aoRT(){return aoRT;},get rt(){return rt;},set on(v){on=v;},get on(){return on;}};   /* U.uDbg=1: vain varjostus näkyviin, U.uS: voimakkuus */
+})();
+window.__SSAO=SSAO;
+
 /* Virtuaalinen Perniö · Grafiikan laatu ja FPS-mittari */
 'use strict';
 /* ---------- grafiikan laatu ja FPS-mittari ---------- */
@@ -9774,7 +9835,7 @@ function applyQuality(q){quality=q;try{localStorage.setItem('laatu',q);}catch(e)
   TERRAIN.near=Q.ter;terrT=0;CONTENT.near=Q.cn;CONTENT.t=0;NEAR.R=Q.tree;NEAR.on=Q.tree>0;BLD_NEAR.R=Q.bld;BLD_NEAR.on=Q.bld>0;
   AIR_PR=false;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,Q.pr));resize();
   if(sun.shadow.mapSize.x!==Q.sh){sun.shadow.mapSize.set(Q.sh,Q.sh);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
-  chunkT=0;document.querySelectorAll('#qualityPick button[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.q===q)));}
+  SSAO.on=q!=='matala';chunkT=0;document.querySelectorAll('#qualityPick button[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.q===q)));}
 document.querySelectorAll('#qualityPick button[data-q]').forEach(b=>b.addEventListener('click',()=>applyQuality(b.dataset.q)));
 /* korkeuden mukainen tarkkuus: maassa (kamera alle ~30 m) lähipuut, talojen yksityiskohdat ja maaston pintakuviot ulottuvat
    kauemmas ja kuva piirretään täydellä tarkkuudella; korkealla lentäessä (yli ~150 m) säästetään, koska yksityiskohdat ovat
@@ -9822,7 +9883,7 @@ function frame(){
     const cp=camera.position,alt=Math.max(0,cp.y-H(cp.x,cp.z)),sz=clamp(75+alt*.9,75,330);camera.getWorldDirection(tmp);
     const fl=Math.hypot(tmp.x,tmp.z)||1,ahead=sz*.55;followSun(cp.x+tmp.x/fl*ahead,cp.z+tmp.z/fl*ahead,sz);}
   if(state==='play')drawMini();
-  if(!window.__booting&&SH_READY)renderer.render(scene,camera);   /* ei piirretä ennen kuin varjostimet on käännetty taustalla (piirto jäisi odottamaan ja jäädyttäisi valikon) */   /* latausnäytön alla ei piirretä: kone keskittyy lataamiseen */
+  if(!window.__booting&&SH_READY)SSAO.render();   /* ei piirretä ennen kuin varjostimet on käännetty taustalla (piirto jäisi odottamaan ja jäädyttäisi valikon) */   /* latausnäytön alla ei piirretä: kone keskittyy lataamiseen */
   fpsTick();
 }
 /* varjostimet valmiiksi rinnakkain (KHR_parallel_shader_compile): ensimmäinen kuva ei jää jumiin kääntämiseen */
